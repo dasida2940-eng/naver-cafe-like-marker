@@ -97,7 +97,10 @@ tr.ncl-liked-row.ncl-kind-both > td:first-child {
 }
 .ncl-heart-dot.ncl-kind-both,
 .ncl-nav-heart.ncl-kind-both {
-  padding: 0;
+  /* 색은 안쪽 두 칸에만 칠함. 바깥 배지에 분홍이나 여백이 남으면 파란 칸 옆으로 분홍이 삐져나옴
+     (이전 버전 확장이 같이 켜져 있으면 그쪽 CSS가 덮어쓰므로 !important) */
+  padding: 0 !important;
+  background: none !important;
   overflow: hidden;
 }
 .ncl-part {
@@ -105,6 +108,7 @@ tr.ncl-liked-row.ncl-kind-both > td:first-child {
   height: 17px;
   margin: 0 !important;
   padding: 0 5px 0 7px;
+  border-radius: 9px 0 0 9px;
   background: #ff4d6d;
   color: #fff !important;
   font: inherit;
@@ -112,6 +116,7 @@ tr.ncl-liked-row.ncl-kind-both > td:first-child {
 }
 .ncl-part + .ncl-part {
   padding: 0 7px 0 5px;
+  border-radius: 0 9px 9px 0;
   background: #2f74f0;
 }
 .ncl-icon > .ncl-part { padding: 0 4px 0 6px; }
