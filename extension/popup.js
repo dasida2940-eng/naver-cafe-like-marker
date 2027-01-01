@@ -21,7 +21,31 @@ enabledBox.addEventListener("change", () => {
 const keepBox = document.getElementById("keep");
 keepBox.addEventListener("change", () => chrome.storage.local.set({ keepScroll: keepBox.checked }));
 
-chrome.storage.local.get(["displayMode", "heartStyle", "likedArticles", "enabled", "keepScroll"], (r) => {
+// ---------- 게시글 좋아요 / 댓글 좋아요 표시를 따로 켜고 끔 (기록은 계속) ----------
+const showBoxes = [["showArticle", "showArticleLikes", "게시글"], ["showComment", "showCommentLikes", "댓글"]];
+function updateShow() {
+  showBoxes.forEach(([id, , name]) => {
+    document.getElementById(id + "Text").textContent = `${name} ${document.getElementById(id).checked ? "켜짐" : "꺼짐"}`;
+  });
+  // 둘 다 끄면 표시 방식은 쓸 일이 없으므로 흐리게
+  document.getElementById("look").classList.toggle("off", !showBoxes.some(([id]) => document.getElementById(id).checked));
+}
+showBoxes.forEach(([id, key]) => {
+  const box = document.getElementById(id);
+  box.addEventListener("change", () => {
+    chrome.storage.local.set({ [key]: box.checked });
+    updateShow();
+  });
+});
+
+function countText(r) {
+  const comments = Object.values(r.likedComments || {}).reduce((n, rec) => n + (rec.ids || []).length, 0);
+  return `저장된 좋아요: 게시글 ${Object.keys(r.likedArticles || {}).length}개 · 댓글 ${comments}개`;
+}
+
+chrome.storage.local.get(["displayMode", "heartStyle", "likedArticles", "likedComments", "enabled", "keepScroll", "showArticleLikes", "showCommentLikes"], (r) => {
+  showBoxes.forEach(([id, key]) => { document.getElementById(id).checked = r[key] !== false; });
+  updateShow();
   showPower(r.enabled !== false);
   keepBox.checked = r.keepScroll !== false;
   const mode = r.displayMode || "bg";
@@ -29,8 +53,7 @@ chrome.storage.local.get(["displayMode", "heartStyle", "likedArticles", "enabled
   document.querySelector(`input[name="mode"][value="${mode}"]`).checked = true;
   document.querySelector(`input[name="heartStyle"][value="${style}"]`).checked = true;
   updateStyleSection(mode);
-  const n = Object.keys(r.likedArticles || {}).length;
-  document.getElementById("count").textContent = `저장된 좋아요 ${n}개`;
+  document.getElementById("count").textContent = countText(r);
 });
 
 document.querySelectorAll('input[name="mode"]').forEach((input) => {
@@ -78,8 +101,8 @@ function start(mode) {
 }
 
 function updateCount() {
-  chrome.storage.local.get(["likedArticles"], (r) => {
-    document.getElementById("count").textContent = `저장된 좋아요 ${Object.keys(r.likedArticles || {}).length}개`;
+  chrome.storage.local.get(["likedArticles", "likedComments"], (r) => {
+    document.getElementById("count").textContent = countText(r);
   });
 }
 

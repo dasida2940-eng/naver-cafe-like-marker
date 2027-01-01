@@ -1,10 +1,10 @@
 """좋아요 버튼 누르기 테스트: python3 tests/like_click.py extension
 
-실제 네이버 글 화면(바깥 /decompile, 안쪽 /ca-fe/cafes/.../articles/...)을 흉내 내서 검사
-  - 좋아요를 누르면 기록되고, 카페 이름에 "decompile"이 들어가지 않는지
+실제 네이버 글 화면(바깥 /카페이름?iframe_url_utf8=..., 안쪽 /ca-fe/cafes/.../articles/...)을 흉내 내서 검사
+  - 좋아요를 누르면 카페 이름과 함께 기록되는지 (decompile은 실제 카페 이름)
   - 바로 옆 "좋아요한 멤버 리스트"를 눌러도 기록이 지워지지 않는지
   - 다시 누르면(취소) 기록이 지워지는지
-  - 예전에 잘못 저장된 "decompile" 이름이 정리되고, 목록에서 하트가 보이는지
+  - 예전에 잘못 저장된 "ca-fe" 이름이 정리되고, 목록에서 하트가 보이는지
 """
 import asyncio, json, pathlib, sys, urllib.parse
 from playwright.async_api import async_playwright
@@ -22,9 +22,9 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
 
 
-CLUB, ART, NAME = "31580371", "4071", "goodcafe"
+CLUB, ART, NAME = "31580371", "4071", "decompile"
 INNER = f"/ca-fe/cafes/{CLUB}/articles/{ART}?referrerAllArticles=true&oldPath=%2FArticleRead.nhn%3Fclubid%3D{CLUB}%26articleid%3D{ART}"
-TOP = "/decompile?iframe_url_utf8=" + urllib.parse.quote(INNER, safe="")
+TOP = f"/{NAME}?iframe_url_utf8=" + urllib.parse.quote(INNER, safe="")
 
 # 실제 기록에 나온 좋아요 영역 구조 그대로
 ARTICLE = """<!doctype html><html><head><meta charset="utf-8"></head><body>
@@ -52,7 +52,7 @@ def frame_page(inner_src):
 
 def serve(url):
     u = urllib.parse.urlparse(url)
-    if u.path == "/decompile":
+    if u.path == f"/{NAME}" and "iframe_url_utf8" in u.query:
         return frame_page(INNER)
     if u.path.startswith("/ca-fe/cafes/"):
         return ARTICLE
@@ -92,8 +92,8 @@ async def main():
         s = await store(pg)
         recs = list((s.get("likedArticles") or {}).values())
         check("좋아요 누르면 기록됨", any(r["a"] == ART for r in recs), json.dumps(recs, ensure_ascii=False))
-        check("카페 이름에 decompile이 안 들어감", all(r.get("n") != "decompile" for r in recs), json.dumps(recs, ensure_ascii=False))
-        check("카페 이름 지도가 decompile로 바뀌지 않음", (s.get("cafeMap") or {}).get(CLUB) == NAME, json.dumps(s.get("cafeMap")))
+        check("카페 이름(decompile)이 함께 기록됨", all(r.get("n") == NAME for r in recs), json.dumps(recs, ensure_ascii=False))
+        check("카페 이름 지도 유지", (s.get("cafeMap") or {}).get(CLUB) == NAME, json.dumps(s.get("cafeMap")))
 
         await inner.click(".like_count_btn")
         await pg.wait_for_timeout(3600)
@@ -106,14 +106,14 @@ async def main():
         check("다시 누르면(취소) 기록이 지워짐", not any(r["a"] == ART for r in recs), json.dumps(recs, ensure_ascii=False))
 
         # 예전 버그로 잘못 저장된 상태에서 시작
-        bad = {"cafeMap": {CLUB: "decompile"},
-               "likedArticles": {f"{CLUB}|decompile|{ART}": {"c": CLUB, "n": "decompile", "a": ART, "t": 1}}}
+        bad = {"cafeMap": {CLUB: "ca-fe"},
+               "likedArticles": {f"{CLUB}|ca-fe|{ART}": {"c": CLUB, "n": "ca-fe", "a": ART, "t": 1}}}
         await pg.evaluate("s => localStorage.setItem('__ncl_store', JSON.stringify(s))", bad)
         await pg.goto(f"https://cafe.naver.com/{NAME}")
         await pg.wait_for_timeout(1200)
         s = await store(pg)
         recs = list((s.get("likedArticles") or {}).values())
-        check("잘못 저장된 decompile 이름이 정리됨", recs and all(r.get("n") != "decompile" for r in recs), json.dumps(recs, ensure_ascii=False))
+        check("잘못 저장된 이름(ca-fe)이 정리됨", recs and all(r.get("n") != "ca-fe" for r in recs), json.dumps(recs, ensure_ascii=False))
         check("카페 이름 지도가 진짜 이름으로 돌아옴", (s.get("cafeMap") or {}).get(CLUB) == NAME, json.dumps(s.get("cafeMap")))
         lst = pg.frame(name="cafe_main")
         marked = await lst.evaluate("[...document.querySelectorAll('.ncl-liked-row, .ncl-heart')].map(e => e.textContent.trim())")

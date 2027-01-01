@@ -9,6 +9,7 @@ OUT = pathlib.Path(__file__).resolve().parent
 
 STUB = """
 const D = { displayMode: 'bg_heart', heartStyle: 'text', enabled: true, likedArticles: {} };
+D.likedComments = { a: { a: '1', ids: ['1', '2', '3'] } };
 for (let i = 0; i < 128; i++) D.likedArticles['k' + i] = { a: String(i) };
 const R = __RESP__;
 window.chrome = {

@@ -15,6 +15,11 @@
   .pv { display: flex; align-items: center; gap: 3px; height: 15px; }
   .bg { display: inline-block; width: 22px; height: 12px; background: #fff0f3; border: 1px solid #f3c2cd; border-radius: 3px; }
   .heart { display: inline-block; padding: 0 5px; border-radius: 8px; background: #ff4d6d; color: #fff; font-size: 10px; line-height: 15px; font-weight: bold; }
+  .chips input[type="checkbox"]:not(:checked) ~ .pv { opacity: .3; }
+  .chips label:has(input:focus-visible) { outline: 2px solid #2f74f0; outline-offset: 1px; }
+  .chips label.blue:has(input:checked) { border-color: #2f74f0; background: #eef4ff; color: #2460c8; }
+  .blue .heart { background: #2f74f0; }
+  #look.off { opacity: .4; pointer-events: none; }
   #style.off { opacity: .4; pointer-events: none; }
   .opt { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12px; cursor: pointer; }
   .count { margin-top: 6px; color: #999; font-size: 11px; }
@@ -45,6 +50,12 @@
     <span class="switch"><input type="checkbox" id="enabled"><span></span></span>
   </label>
   <div id="main">
+  <h1>목록에 표시할 좋아요</h1>
+  <div class="chips">
+    <label title="끄면 표시만 사라지고 기록은 계속돼요"><input type="checkbox" id="showArticle"><span class="pv"><span class="heart">♥ 좋아요</span></span><span id="showArticleText">게시글 켜짐</span></label>
+    <label class="blue" title="끄면 표시만 사라지고 기록은 계속돼요"><input type="checkbox" id="showComment"><span class="pv"><span class="heart">♥ 댓글</span></span><span id="showCommentText">댓글 켜짐</span></label>
+  </div>
+  <div id="look">
   <h1>표시 방식</h1>
   <div class="chips">
     <label><input type="radio" name="mode" value="bg"><span class="pv"><span class="bg"></span></span>배경</label>
@@ -57,6 +68,7 @@
       <label><input type="radio" name="heartStyle" value="text"><span class="pv"><span class="heart">♥ 좋아요</span></span>글자</label>
       <label><input type="radio" name="heartStyle" value="icon"><span class="pv"><span class="heart">♥</span></span>아이콘</label>
     </div>
+  </div>
   </div>
   <label class="opt" title="글을 보다가 새로고침하면 같은 글의 읽던 위치로 돌아가요 (목록 화면은 제외)"><input type="checkbox" id="keep">새로고침해도 읽던 위치 유지</label>
   <div class="count" id="count"></div>

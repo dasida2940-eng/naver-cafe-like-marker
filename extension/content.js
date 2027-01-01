@@ -1,11 +1,15 @@
 // 네이버 카페 좋아요 표시 - content script
 // 1) 게시글 화면: 좋아요 버튼을 누를 때만 저장/삭제 (열기만 해서는 확인하지 않음)
+//    게시글 좋아요와 댓글 좋아요는 따로 저장하고, 목록에서 색으로 구분 (게시글 분홍, 댓글 파랑)
 // 2) 게시판 목록: 저장된 글이 있는 줄을 배경색/하트로 표시
 //
 // 글 구분: 카페 번호(clubid) + 카페 이름(주소의 영문 이름) + 글 번호(articleid)
 
 (() => {
   const STORAGE_KEY = "likedArticles"; // { key: { c: 카페번호, n: 카페이름, a: 글번호, t: 저장시각 } }
+  const COMMENT_KEY = "likedComments"; // { key: { c, n, a, t, ids: [좋아요한 댓글 번호...] } }  (글 하나에 기록 하나)
+  const SHOW_ARTICLE_KEY = "showArticleLikes"; // false면 게시글 좋아요를 목록에 표시하지 않음 (기록은 계속)
+  const SHOW_COMMENT_KEY = "showCommentLikes"; // false면 댓글 좋아요를 목록에 표시하지 않음 (기록은 계속)
   const MAP_KEY = "cafeMap";           // { 카페번호: 카페이름 }  (서로 모를 때 채워 넣기용)
   const MODE_KEY = "displayMode";      // "bg" | "bg_heart" | "heart"
   const STYLE_KEY = "heartStyle";      // "text"(♥ 좋아요) | "icon"(♥)
@@ -13,15 +17,19 @@
   const KEEP_KEY = "keepScroll";       // false면 새로고침해도 보던 위치로 돌아가지 않음
 
   let liked = {};
+  let likedComments = {};
+  let showArticle = true;
+  let showComment = true;
   let cafeMap = {};
   let mode = "bg";
   let heartStyle = "text";
   let enabled = true;
   let keepScroll = true;
   let index = new Map(); // 글번호 → [기록...]  (빠른 조회용)
+  let commentIndex = new Map(); // 글번호 → [댓글 좋아요 기록...]
 
   // 카페 이름으로 오인하면 안 되는 주소 첫 부분
-  const RESERVED = new Set(["ca-fe", "f-e", "cafes", "mycafe", "section", "home", "search", "cafe-home", "decompile"]);
+  const RESERVED = new Set(["ca-fe", "f-e", "cafes", "mycafe", "section", "home", "search", "cafe-home"]);
 
   // ---------- URL에서 카페번호 / 카페이름 / 글번호 추출 ----------
   // 같은 주소는 다시 계산하지 않도록 결과를 캐시
@@ -148,12 +156,29 @@
     return !!list && list.some((rec) => same(rec, ids));
   }
 
-  function rebuildIndex() {
-    index = new Map();
-    Object.values(liked).forEach((rec) => {
-      if (!index.has(rec.a)) index.set(rec.a, []);
-      index.get(rec.a).push(rec);
+  function hasLikedComment(ids) {
+    const list = commentIndex.get(ids.a);
+    return !!list && list.some((rec) => same(rec, ids));
+  }
+
+  // 목록에서 이 글을 어떻게 표시할지: "article" | "comment" | "both" | null (팝업에서 끈 종류는 뺌)
+  function likeKind(ids) {
+    const a = showArticle && isLiked(ids);
+    const c = showComment && hasLikedComment(ids);
+    return a && c ? "both" : a ? "article" : c ? "comment" : null;
+  }
+
+  function buildIndex(records) {
+    const map = new Map();
+    Object.values(records).forEach((rec) => {
+      if (!map.has(rec.a)) map.set(rec.a, []);
+      map.get(rec.a).push(rec);
     });
+    return map;
+  }
+
+  function rebuildIndex() {
+    index = buildIndex(liked);
   }
 
   // ---------- 저장소 ----------
@@ -171,7 +196,7 @@
       const rec = { c: c === "?" ? null : c, n: null, a, t: v };
       out[recKey(rec)] = rec;
     });
-    // 카페 이름이 잘못 저장된 기록("decompile" 등)은 이름만 비움
+    // 카페 이름이 잘못 저장된 기록("ca-fe" 등)은 이름만 비움
     Object.keys(out).forEach((k) => {
       const rec = out[k];
       if (!rec.n || !RESERVED.has(rec.n)) return;
@@ -190,11 +215,15 @@
 
   function load() {
     return new Promise((done) => {
-      chrome.storage.local.get([STORAGE_KEY, MAP_KEY, MODE_KEY, STYLE_KEY, ENABLED_KEY, KEEP_KEY], (r) => {
+      chrome.storage.local.get([STORAGE_KEY, MAP_KEY, MODE_KEY, STYLE_KEY, ENABLED_KEY, KEEP_KEY, COMMENT_KEY, SHOW_ARTICLE_KEY, SHOW_COMMENT_KEY], (r) => {
+        showArticle = r[SHOW_ARTICLE_KEY] !== false;
+        showComment = r[SHOW_COMMENT_KEY] !== false;
+        likedComments = r[COMMENT_KEY] || {};
+        commentIndex = buildIndex(likedComments);
         enabled = r[ENABLED_KEY] !== false;
         keepScroll = r[KEEP_KEY] !== false;
         cafeMap = r[MAP_KEY] || {};
-        // 예전에 카페 이름 자리에 "decompile" 같은 주소 조각이 잘못 저장된 것 정리
+        // 예전에 카페 이름 자리에 "ca-fe" 같은 주소 조각이 잘못 저장된 것 정리
         const badMap = Object.keys(cafeMap).filter((k) => RESERVED.has(cafeMap[k]));
         badMap.forEach((k) => delete cafeMap[k]);
         if (badMap.length) chrome.storage.local.set({ [MAP_KEY]: cafeMap });
@@ -230,8 +259,33 @@
     chrome.storage.local.set({ [STORAGE_KEY]: liked });
   }
 
+  // 댓글 좋아요 저장/삭제: 글마다 좋아요한 댓글 번호를 모아 두고, 하나도 안 남으면 기록을 지움
+  function setCommentLiked(ids, commentId, value) {
+    const old = (commentIndex.get(ids.a) || []).filter((r) => same(r, ids));
+    if (!old.length && !value) return;
+    const set = new Set(old.flatMap((r) => r.ids || []));
+    if (value) set.add(commentId);
+    else set.delete(commentId);
+    Object.keys(likedComments).forEach((k) => {
+      if (same(likedComments[k], ids)) delete likedComments[k];
+    });
+    if (set.size) {
+      const known = (f) => ids[f] || (old.find((r) => r[f]) || {})[f] || null;
+      const rec = { c: known("c"), n: known("n"), a: ids.a, t: value ? Date.now() : old[0].t, ids: [...set] };
+      likedComments[recKey(rec)] = rec;
+    }
+    commentIndex = buildIndex(likedComments);
+    chrome.storage.local.set({ [COMMENT_KEY]: likedComments });
+  }
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
+    if (changes[COMMENT_KEY]) {
+      likedComments = changes[COMMENT_KEY].newValue || {};
+      commentIndex = buildIndex(likedComments);
+    }
+    if (changes[SHOW_ARTICLE_KEY]) showArticle = changes[SHOW_ARTICLE_KEY].newValue !== false;
+    if (changes[SHOW_COMMENT_KEY]) showComment = changes[SHOW_COMMENT_KEY].newValue !== false;
     if (changes[STORAGE_KEY]) {
       liked = migrate(changes[STORAGE_KEY].newValue).out;
       rebuildIndex();
@@ -276,11 +330,32 @@
     );
   }
 
+  // 댓글에 달린 좋아요 버튼이면 그 댓글의 번호, 게시글 좋아요 버튼이면 null
+  const COMMENT_ITEM_SELECTOR = ".CommentItem, .comment_list > li, .comment_area, .comment_box, .comment_info_box, .u_cbox_comment";
+  function likedCommentId(btn) {
+    if (btn.closest(".like_article")) return null; // 본문 아래의 게시글 좋아요
+    const module = btn.closest("[data-sid*='COMMENT' i]");
+    const inner = btn.closest(COMMENT_ITEM_SELECTOR);
+    if (!module && !inner) return null;
+    // 댓글 한 개의 가장 바깥 요소 (번호가 id로 붙어 있음)
+    const item = btn.closest(".CommentItem, .comment_list > li, .u_cbox_comment") || inner || module;
+    const own = item.id || item.getAttribute("data-comment-id");
+    if (own) return own;
+    const box = btn.closest("[data-cid]");
+    if (box) return box.getAttribute("data-cid");
+    // 번호를 못 찾으면 내용으로 만든 짧은 값으로 구분 (좋아요 버튼 글자는 바뀌므로 뺌). 내용 자체는 저장하지 않음
+    const copy = item.cloneNode(true);
+    copy.querySelectorAll(LIKE_BTN_SELECTOR).forEach((el) => el.remove());
+    let h = 0;
+    for (const ch of copy.textContent.replace(/\s+/g, " ").trim()) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return "h" + h.toString(36);
+  }
+
   // 진단용: 좋아요 버튼을 어떻게 알아봤는지
   function btnInfo(el) {
     if (!el) return null;
     return {
-      태그: el.tagName.toLowerCase(), 클래스: (typeof el.className === "string" ? el.className : "").slice(0, 80),
+      태그: el.tagName.toLowerCase(), id: el.id || undefined, sid: el.getAttribute("data-sid") || undefined, cid: el.getAttribute("data-cid") || undefined, 클래스: (typeof el.className === "string" ? el.className : "").slice(0, 80),
       aria: el.getAttribute("aria-pressed") || el.getAttribute("aria-selected") || null, 글자: (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 20)
     };
   }
@@ -291,7 +366,7 @@
     const looksLike = near && (/like|reaction|sympathy/i.test(typeof near.className === "string" ? near.className : "") || /^좋아요/.test(text));
     if (!btn && !looksLike) return;
     const chain = [];
-    for (let el = target, i = 0; el && el.nodeType === 1 && i < 5; el = el.parentElement, i++) chain.push(btnInfo(el));
+    for (let el = target, i = 0; el && el.nodeType === 1 && i < 10; el = el.parentElement, i++) chain.push(btnInfo(el));
     diag(btn ? "좋아요 버튼 누름" : "좋아요처럼 보이는 걸 눌렀는데 버튼으로 못 알아봄 ★", { url: location.pathname + location.search, 누른곳부터위로: chain });
   }
 
@@ -314,13 +389,16 @@
       if (!btn || !isLikeToggle(btn)) return;
       const ids = currentArticle();
       if (!ids) { diag("좋아요: 글 번호를 못 찾음 ★", { url: location.href }); return; }
+      const commentId = likedCommentId(btn); // 댓글 좋아요면 게시글 기록은 건드리지 않음
       const before = readLikeState(btn);
       let tries = 0;
       const check = () => {
         const now = readLikeState(btn);
         if (now !== before || ++tries >= 20) {
-          diag(now !== before ? "좋아요: 버튼 바뀜 → 저장" : "좋아요: 3초 동안 버튼 모양이 안 바뀜 ★", { 글: ids, 전: before, 후: now, 버튼: btnInfo(btn) });
-          setLiked(ids, now); // 바뀌었거나 3초가 지나면 그때 상태로 저장
+          diag(now !== before ? "좋아요: 버튼 바뀜 → 저장" : "좋아요: 3초 동안 버튼 모양이 안 바뀜 ★", { 글: ids, 댓글: commentId, 전: before, 후: now, 버튼: btnInfo(btn) });
+          // 바뀌었거나 3초가 지나면 그때 상태로 저장
+          if (commentId) setCommentLiked(ids, commentId, now);
+          else setLiked(ids, now);
         } else {
           setTimeout(check, 150);
         }
@@ -357,27 +435,56 @@
     return NAV_TEXT.test(text);
   }
 
+  // 종류별 모양: 게시글만이면 추가 클래스 없음(분홍), 댓글은 파랑, 둘 다면 나란히
+  function setKindClass(el, kind) {
+    ["comment", "both"].forEach((k) => {
+      const cls = "ncl-kind-" + k;
+      if (el.classList.contains(cls) !== (kind === k)) el.classList.toggle(cls, kind === k);
+    });
+  }
+  function heartClass(base, kind, icon = heartStyle === "icon") {
+    return base + (icon ? " ncl-icon" : "") + (kind === "article" ? "" : " ncl-kind-" + kind);
+  }
+  function fillHeart(el, kind, icon = heartStyle === "icon") {
+    const article = icon ? "♥" : "♥ 좋아요";
+    const comment = icon ? "♥" : "♥ 댓글";
+    if (kind !== "both") {
+      el.textContent = kind === "comment" ? comment : article;
+      return;
+    }
+    // 배지 하나를 분홍·파랑 두 칸으로 나눔
+    [article, comment].forEach((text) => {
+      const part = document.createElement("span");
+      part.className = "ncl-part";
+      part.textContent = text;
+      el.appendChild(part);
+    });
+  }
+
   function markList() {
     if (!document.body || document.designMode === "on") return;
-    const navLinks = new Set();
+    const navLinks = new Map(); // 이전글·다음글 버튼 → 종류
     const ctx = pageCafe();
     const current = currentArticle();
     const likedRows = new Map(); // 줄 → 그 줄의 제목 링크
+    const rowKinds = new Map();  // 줄 → "article" | "comment" | "both"
 
     // 꺼져 있으면 아무 줄도 고르지 않음 → 아래에서 기존 표시가 모두 지워짐
     if (enabled) document.querySelectorAll(ARTICLE_LINK_SELECTOR).forEach((a) => {
       const ids = resolve(a.getAttribute("href"), ctx);
-      if (!ids || !isLiked(ids)) return;
+      const kind = ids && likeKind(ids);
+      if (!kind) return;
       if (a.closest(ARTICLE_BODY_SELECTOR)) return;
       // 이전글·다음글 버튼은 줄을 칠하지 않고 버튼 안에 하트만 넣음
       if (isNavButton(a)) {
-        navLinks.add(a);
+        navLinks.set(a, kind);
         return;
       }
       // 지금 보고 있는 글 화면 안의 자기 자신 링크는 건너뜀
       if (current && current.a === ids.a && a.closest(".ArticleContentBox")) return;
       const row = findRow(a, ctx);
       likedRows.set(row, pickTitle(likedRows.get(row), a));
+      rowKinds.set(row, rowKinds.has(row) && rowKinds.get(row) !== kind ? "both" : kind);
     });
 
     const showBg = mode === "bg" || mode === "bg_heart";
@@ -385,39 +492,50 @@
 
     // 배경색 (바뀔 때만 건드려서 무한 반복 방지)
     document.querySelectorAll(".ncl-liked-row").forEach((el) => {
-      if (!showBg || !likedRows.has(el)) el.classList.remove("ncl-liked-row");
+      if (!showBg || !likedRows.has(el)) {
+        el.classList.remove("ncl-liked-row");
+        setKindClass(el, null);
+      }
     });
     if (showBg) {
       likedRows.forEach((_, row) => {
         if (!row.classList.contains("ncl-liked-row")) row.classList.add("ncl-liked-row");
+        setKindClass(row, rowKinds.get(row));
       });
     }
 
     // 하트
     placed.forEach((p, row) => {
-      const keep = showHeart && likedRows.get(row) === p.title && row.isConnected && p.dot.isConnected;
+      const keep = showHeart && likedRows.get(row) === p.title && rowKinds.get(row) === p.kind && row.isConnected && p.dot.isConnected;
       if (!keep) unplace(row);
     });
     if (showHeart) {
       likedRows.forEach((title, row) => {
-        if (!placed.has(row)) place(row, title);
+        if (!placed.has(row)) place(row, title, rowKinds.get(row));
       });
     }
     // 이전글·다음글 버튼: 표시 방식에 따라 버튼 배경 / 버튼 안 하트
     document.querySelectorAll(".ncl-nav-liked").forEach((a) => {
-      if (!showBg || !navLinks.has(a)) a.classList.remove("ncl-nav-liked");
+      if (!showBg || !navLinks.has(a)) {
+        a.classList.remove("ncl-nav-liked");
+        setKindClass(a, null);
+      }
     });
-    if (showBg) navLinks.forEach((a) => a.classList.contains("ncl-nav-liked") || a.classList.add("ncl-nav-liked"));
-    const navHearts = showHeart ? new Set(navLinks) : new Set();
+    if (showBg) navLinks.forEach((kind, a) => {
+      if (!a.classList.contains("ncl-nav-liked")) a.classList.add("ncl-nav-liked");
+      setKindClass(a, kind);
+    });
+    const navHearts = showHeart ? new Map(navLinks) : new Map();
     document.querySelectorAll(".ncl-nav-heart").forEach((h) => {
-      if (!navHearts.has(h.parentElement) || h.dataset.style !== heartStyle) h.remove();
+      if (!navHearts.has(h.parentElement) || h.dataset.style !== heartStyle || h.dataset.kind !== navHearts.get(h.parentElement)) h.remove();
       else navHearts.delete(h.parentElement);
     });
-    navHearts.forEach((a) => {
+    navHearts.forEach((kind, a) => {
       const h = document.createElement("span");
-      h.className = heartStyle === "icon" ? "ncl-nav-heart ncl-icon" : "ncl-nav-heart";
+      h.className = heartClass("ncl-nav-heart", kind);
       h.dataset.style = heartStyle;
-      h.textContent = heartStyle === "icon" ? "\u2665" : "\u2665 좋아요";
+      h.dataset.kind = kind;
+      fillHeart(h, kind);
       h.setAttribute("aria-hidden", "true");
       // 버튼 안쪽 글자 묶음(span 등)이 있으면 그 뒤, 없으면 버튼 끝에
       a.appendChild(h);
@@ -458,15 +576,15 @@
   // 제목에서 바깥쪽으로 한 단계씩 넓혀 가며, 하트가 글자·아이콘·사진·다른 칸과 겹치지 않는
   // 첫 자리에 하트를 놓음. 그런 자리가 없으면 가장 안쪽 칸에 하트 폭만큼 오른쪽 여백을 줘서
   // 글자가 하트 앞에서 줄바꿈(또는 말줄임)되도록 함
-  function place(row, link) {
+  function place(row, link, kind, small = heartStyle === "icon") {
     const title = titleTextOf(link);
     const dot = document.createElement("span");
-    dot.className = heartStyle === "icon" ? "ncl-heart-dot ncl-icon" : "ncl-heart-dot";
-    dot.textContent = heartStyle === "icon" ? "♥" : "♥ 좋아요";
+    dot.className = heartClass("ncl-heart-dot", kind, small);
+    fillHeart(dot, kind, small);
     dot.setAttribute("aria-hidden", "true");
 
     const cands = candidates(row, title);
-    const p = { anchor: null, dot, title: link, pad: undefined, w: 0 };
+    const p = { anchor: null, dot, title: link, kind, pad: undefined, w: 0 };
     const ok = () => !overlaps(dot, row) && !separated(title, dot, row);
     const titleY = centerY(title);
     let chosen = null;
@@ -619,6 +737,12 @@
     rowOfAnchor.set(row, row);
     resizeObs.observe(chosen);
     resizeObs.observe(row);
+    // 두 칸 배지("♥ 좋아요 ♥ 댓글")가 길어서 자리가 모자라면 글자를 뺀 작은 배지(♥♥)로 다시 놓음
+    if (kind === "both" && !small && findOverlap(dot, row)) {
+      unplace(row);
+      place(row, link, kind, true);
+      return;
+    }
     // 자리를 정한 뒤 아이콘·글꼴이 늦게 적용돼 줄바꿈이 바뀌는 경우를 대비해 조금 뒤에 다시 확인
     [600, 2000].forEach((ms) => setTimeout(() => recheck(row, p), ms));
   }
@@ -801,7 +925,7 @@
     if (!p) return;
     const title = p.title;
     unplace(row);
-    if (row.isConnected && title.isConnected) place(row, title);
+    if (row.isConnected && title.isConnected) place(row, title, p.kind);
   }
 
   function isBlock(el) {
