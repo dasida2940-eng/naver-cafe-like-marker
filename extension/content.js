@@ -29,7 +29,7 @@
   let commentIndex = new Map(); // 글번호 → [댓글 좋아요 기록...]
 
   // 카페 이름으로 오인하면 안 되는 주소 첫 부분
-  const RESERVED = new Set(["ca-fe", "f-e", "cafes", "mycafe", "section", "home", "search", "cafe-home"]);
+  const RESERVED = new Set(["ca-fe", "f-e", "cafes", "mycafe", "section", "home", "search", "cafe-home", "new-fe"]);
 
   // ---------- URL에서 카페번호 / 카페이름 / 글번호 추출 ----------
   // 같은 주소는 다시 계산하지 않도록 결과를 캐시
@@ -51,7 +51,7 @@
     } catch {
       return null;
     }
-    if (url.hostname !== "cafe.naver.com") return null;
+    if (url.hostname !== "cafe.naver.com" && url.hostname !== "m.cafe.naver.com") return null;
     const qs = url.searchParams;
     let c = qs.get("clubid") || qs.get("search.clubid");
     let a = qs.get("articleid");
@@ -335,7 +335,9 @@
   function likedCommentId(btn) {
     if (btn.closest(".like_article")) return null; // 본문 아래의 게시글 좋아요
     const module = btn.closest("[data-sid*='COMMENT' i]");
-    const inner = btn.closest(COMMENT_ITEM_SELECTOR);
+    // 크리에이터 모드의 댓글 칸은 댓글만 있는 안쪽 화면이라 좋아요는 모두 댓글 좋아요
+    const inner = btn.closest(COMMENT_ITEM_SELECTOR) ||
+      (/\/embed\/cafes\/\d+\/articles\/\d+\/comments/.test(location.pathname) ? btn.closest("li") || btn.parentElement : null);
     if (!module && !inner) return null;
     // 댓글 한 개의 가장 바깥 요소 (번호가 id로 붙어 있음)
     const item = btn.closest(".CommentItem, .comment_list > li, .u_cbox_comment") || inner || module;
@@ -407,6 +409,84 @@
     },
     true
   );
+
+  // ---------- 크리에이터 모드 (글 번호와 상태는 creator.js가 data-ncl-* 속성으로 적어 줌) ----------
+  const CREATOR_PATH = /^\/new-fe\/web\/cafes\/(\d+)\/creator/;
+  const creatorCafe = () => (location.pathname.match(CREATOR_PATH) || [])[1] || null;
+  const creatorClicked = new Map(); // 글번호 → 방금 누른 상태 (목록 정보가 늦게 바뀌는 동안 씀)
+
+  function watchCreatorLike(btn) {
+    const c = creatorCafe();
+    const a = btn && btn.getAttribute("data-ncl-target");
+    if (!enabled || !c || !a) return;
+    const before = readLikeState(btn);
+    let tries = 0;
+    const check = () => {
+      // 기다리는 사이 다른 글로 넘어갔으면 그 글의 상태를 잘못 저장하지 않도록 그만둠
+      const now = document.querySelector("button[data-ncl-target]");
+      if (!now || now.getAttribute("data-ncl-target") !== a || creatorCafe() !== c) return;
+      const state = readLikeState(now);
+      if (state !== before) {
+        diag("크리에이터 모드 좋아요 → 저장", { 글: a, 후: state });
+        creatorClicked.set(`${c}|${a}`, state);
+        setLiked(fill({ c, n: null, a }), state);
+        markList();
+      } else if (++tries < 60) setTimeout(check, 50);
+    };
+    setTimeout(check, 0);
+  }
+  document.addEventListener("click", (e) => {
+    watchCreatorLike(e.target.closest && e.target.closest("button[data-ncl-target]"));
+  }, true);
+  // 좋아요 단축키 (버튼에 적힌 키를 그대로 따름)
+  document.addEventListener("keydown", (e) => {
+    if (!creatorCafe() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const btn = document.querySelector("button[data-ncl-target]");
+    const keys = ((btn && btn.getAttribute("aria-keyshortcuts")) || "").toLowerCase().split(/\s+/);
+    if (keys.includes(e.key.toLowerCase())) watchCreatorLike(btn);
+  }, true);
+
+  function markCreator(showBg, showHeart) {
+    const c = creatorCafe();
+    const name = c && document.documentElement.getAttribute("data-ncl-cafe");
+    if (name && !RESERVED.has(name) && cafeMap[c] !== name) {
+      cafeMap[c] = name;
+      ctxCache = null;
+      chrome.storage.local.set({ [MAP_KEY]: cafeMap });
+    }
+    document.querySelectorAll("li[data-ncl-article], li.ncl-creator-row").forEach((li) => {
+      const a = li.getAttribute("data-ncl-article");
+      let kind = null;
+      if (enabled && c && a) {
+        const ids = fill({ c, n: null, a });
+        // 이 화면은 좋아요 여부를 이미 알고 있으므로 저장된 기록이 없어도 표시함 (기록에 추가하지는 않음)
+        const onPage = li.getAttribute("data-ncl-liked");
+        const clicked = creatorClicked.get(`${c}|${a}`);
+        if (clicked !== undefined && String(clicked) === onPage) creatorClicked.delete(`${c}|${a}`);
+        const likedNow = clicked !== undefined ? clicked : onPage !== null ? onPage === "true" : isLiked(ids);
+        const article = showArticle && likedNow;
+        const comment = showComment && hasLikedComment(ids);
+        kind = article && comment ? "both" : article ? "article" : comment ? "comment" : null;
+      }
+      const bg = !!kind && showBg;
+      if (li.classList.contains("ncl-creator-row") !== !!kind) li.classList.toggle("ncl-creator-row", !!kind);
+      if (li.classList.contains("ncl-liked-row") !== bg) li.classList.toggle("ncl-liked-row", bg);
+      setKindClass(li, bg ? kind : null);
+      // 하트는 좋아요·댓글 수 줄 끝에 나란히 (떠 있지 않으므로 제목이나 사진을 가리지 않음)
+      const old = li.querySelector(".ncl-row-heart");
+      const sign = kind && showHeart ? `${kind} ${heartStyle}` : "";
+      if ((old ? old.dataset.sign : "") === sign) return;
+      if (old) old.remove();
+      const text = li.querySelector("button > span");
+      if (!sign || !text) return;
+      const h = document.createElement("span");
+      h.className = heartClass("ncl-nav-heart ncl-row-heart", kind);
+      h.dataset.sign = sign;
+      h.setAttribute("aria-hidden", "true");
+      fillHeart(h, kind);
+      (text.lastElementChild || text).appendChild(h);
+    });
+  }
 
   // ---------- 2) 게시판 목록: 표시 ----------
   const ARTICLE_LINK_SELECTOR =
@@ -490,8 +570,10 @@
     const showBg = mode === "bg" || mode === "bg_heart";
     const showHeart = mode === "heart" || mode === "bg_heart";
 
+    markCreator(showBg, showHeart);
+
     // 배경색 (바뀔 때만 건드려서 무한 반복 방지)
-    document.querySelectorAll(".ncl-liked-row").forEach((el) => {
+    document.querySelectorAll(".ncl-liked-row:not(.ncl-creator-row)").forEach((el) => {
       if (!showBg || !likedRows.has(el)) {
         el.classList.remove("ncl-liked-row");
         setKindClass(el, null);
@@ -526,7 +608,7 @@
       setKindClass(a, kind);
     });
     const navHearts = showHeart ? new Map(navLinks) : new Map();
-    document.querySelectorAll(".ncl-nav-heart").forEach((h) => {
+    document.querySelectorAll(".ncl-nav-heart:not(.ncl-row-heart)").forEach((h) => {
       if (!navHearts.has(h.parentElement) || h.dataset.style !== heartStyle || h.dataset.kind !== navHearts.get(h.parentElement)) h.remove();
       else navHearts.delete(h.parentElement);
     });
@@ -2225,7 +2307,7 @@
     for (const rec of records) {
       // 줄을 재사용하면서 링크 주소만 바꾸는 화면(페이지 이동 등)
       if (rec.type === "attributes") {
-        if (rec.attributeName === "href") scheduleMark();
+        if (rec.attributeName === "href" || rec.attributeName.startsWith("data-ncl-")) scheduleMark();
         else scheduleImportCheck();
         continue;
       }
@@ -2265,7 +2347,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["href", "class", "aria-selected"]
+      attributeFilter: ["href", "class", "aria-selected", "data-ncl-article", "data-ncl-liked", "data-ncl-cafe"]
     });
   });
 })();

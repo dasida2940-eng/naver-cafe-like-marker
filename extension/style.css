@@ -121,3 +121,6 @@ tr.ncl-liked-row.ncl-kind-both > td:first-child {
 }
 .ncl-icon > .ncl-part { padding: 0 4px 0 6px; }
 .ncl-icon > .ncl-part + .ncl-part { padding: 0 6px 0 4px; }
+
+/* 크리에이터 모드 글 목록: 좋아요·댓글 수 줄 끝의 하트 */
+.ncl-row-heart { flex: none; }
