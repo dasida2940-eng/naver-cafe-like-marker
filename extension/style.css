@@ -52,7 +52,8 @@ tr.ncl-liked-row > td {
 }
 
 /* 이전글·다음글 버튼 안의 하트 (버튼 글자 옆에 나란히) */
-.ncl-nav-heart {
+.ncl-nav-heart,
+.ncl-row-heart {
   display: inline-block !important;
   position: static !important;
   height: 17px;
@@ -68,7 +69,8 @@ tr.ncl-liked-row > td {
   vertical-align: middle;
   pointer-events: none;
 }
-.ncl-nav-heart.ncl-icon {
+.ncl-nav-heart.ncl-icon,
+.ncl-row-heart.ncl-icon {
   padding: 0 6px;
 }
 
@@ -92,11 +94,13 @@ tr.ncl-liked-row.ncl-kind-both > td:first-child {
   background-image: linear-gradient(rgba(47, 116, 240, 0.14), rgba(47, 116, 240, 0.14)) !important;
 }
 .ncl-heart-dot.ncl-kind-comment,
-.ncl-nav-heart.ncl-kind-comment {
+.ncl-nav-heart.ncl-kind-comment,
+.ncl-row-heart.ncl-kind-comment {
   background: #2f74f0;
 }
 .ncl-heart-dot.ncl-kind-both,
-.ncl-nav-heart.ncl-kind-both {
+.ncl-nav-heart.ncl-kind-both,
+.ncl-row-heart.ncl-kind-both {
   /* 색은 안쪽 두 칸에만 칠함. 바깥 배지에 분홍이나 여백이 남으면 파란 칸 옆으로 분홍이 삐져나옴
      (이전 버전 확장이 같이 켜져 있으면 그쪽 CSS가 덮어쓰므로 !important) */
   padding: 0 !important;
@@ -122,5 +126,8 @@ tr.ncl-liked-row.ncl-kind-both > td:first-child {
 .ncl-icon > .ncl-part { padding: 0 4px 0 6px; }
 .ncl-icon > .ncl-part + .ncl-part { padding: 0 6px 0 4px; }
 
-/* 크리에이터 모드 글 목록: 좋아요·댓글 수 줄 끝의 하트 */
+/* 크리에이터 모드 글 목록: 줄 배경(속성으로 칠함)과 좋아요·댓글 수 줄 끝의 하트 */
 .ncl-row-heart { flex: none; }
+li[data-ncl-kind] { background-color: rgba(255, 77, 109, 0.1) !important; }
+li[data-ncl-kind="comment"] { background-color: rgba(47, 116, 240, 0.1) !important; }
+li[data-ncl-kind="both"] { box-shadow: inset 3px 0 0 #2f74f0 !important; }

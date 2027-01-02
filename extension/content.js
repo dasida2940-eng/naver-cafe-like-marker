@@ -387,7 +387,7 @@
     (e) => {
       if (!enabled) return; // 꺼져 있으면 기록하지 않음
       const btn = e.target.closest && e.target.closest(LIKE_BTN_SELECTOR);
-      if (DIAG_BUILD) diagLikeClick(e.target, btn);
+      if (DIAG_BUILD && !creatorCafe()) diagLikeClick(e.target, btn);
       if (!btn || !isLikeToggle(btn)) return;
       const ids = currentArticle();
       if (!ids) { diag("좋아요: 글 번호를 못 찾음 ★", { url: location.href }); return; }
@@ -456,7 +456,7 @@
       chrome.storage.local.set({ [MAP_KEY]: cafeMap });
     }
     const found = []; // 화면에는 좋아요로 나오는데 기록에 없는 글
-    document.querySelectorAll("li[data-ncl-article], li.ncl-creator-row").forEach((li) => {
+    document.querySelectorAll("li[data-ncl-article], li[data-ncl-kind]").forEach((li) => {
       const a = li.getAttribute("data-ncl-article");
       let kind = null;
       if (enabled && c && a) {
@@ -471,10 +471,12 @@
         const comment = showComment && hasLikedComment(ids);
         kind = article && comment ? "both" : article ? "article" : comment ? "comment" : null;
       }
-      const bg = !!kind && showBg;
-      if (li.classList.contains("ncl-creator-row") !== !!kind) li.classList.toggle("ncl-creator-row", !!kind);
-      if (li.classList.contains("ncl-liked-row") !== bg) li.classList.toggle("ncl-liked-row", bg);
-      setKindClass(li, bg ? kind : null);
+      // 글을 고를 때마다 네이버가 줄의 class를 통째로 다시 쓰므로, class 대신 지워지지 않는 속성으로 칠함
+      const bg = kind && showBg ? kind : null;
+      if (li.getAttribute("data-ncl-kind") !== bg) {
+        if (bg) li.setAttribute("data-ncl-kind", bg);
+        else li.removeAttribute("data-ncl-kind");
+      }
       // 하트는 좋아요·댓글 수 줄 끝에 나란히 (떠 있지 않으므로 제목이나 사진을 가리지 않음)
       const old = li.querySelector(".ncl-row-heart");
       const sign = kind && showHeart ? `${kind} ${heartStyle}` : "";
@@ -483,7 +485,7 @@
       const text = li.querySelector("button > span");
       if (!sign || !text) return;
       const h = document.createElement("span");
-      h.className = heartClass("ncl-nav-heart ncl-row-heart", kind);
+      h.className = heartClass("ncl-row-heart", kind);
       h.dataset.sign = sign;
       h.setAttribute("aria-hidden", "true");
       fillHeart(h, kind);
@@ -586,7 +588,7 @@
     markCreator(showBg, showHeart);
 
     // 배경색 (바뀔 때만 건드려서 무한 반복 방지)
-    document.querySelectorAll(".ncl-liked-row:not(.ncl-creator-row)").forEach((el) => {
+    document.querySelectorAll(".ncl-liked-row").forEach((el) => {
       if (!showBg || !likedRows.has(el)) {
         el.classList.remove("ncl-liked-row");
         setKindClass(el, null);
@@ -621,7 +623,7 @@
       setKindClass(a, kind);
     });
     const navHearts = showHeart ? new Map(navLinks) : new Map();
-    document.querySelectorAll(".ncl-nav-heart:not(.ncl-row-heart)").forEach((h) => {
+    document.querySelectorAll(".ncl-nav-heart").forEach((h) => {
       if (!navHearts.has(h.parentElement) || h.dataset.style !== heartStyle || h.dataset.kind !== navHearts.get(h.parentElement)) h.remove();
       else navHearts.delete(h.parentElement);
     });
@@ -2317,6 +2319,8 @@
 
   function onMutations(records) {
     if (rafPending) return;
+    // 크리에이터 모드는 링크 없이 화면을 바꾸므로 무엇이 바뀌든 다시 확인 (바뀐 것이 없으면 아무것도 고치지 않음)
+    if (creatorCafe()) { scheduleMark(); return; }
     for (const rec of records) {
       // 줄을 재사용하면서 링크 주소만 바꾸는 화면(페이지 이동 등)
       if (rec.type === "attributes") {

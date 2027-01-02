@@ -15,7 +15,7 @@ const h = React.createElement, S = React.useState;
 const Row = ({article, isSelected, onSelect}) => h('button', {type:'button', className:'creator-row-bg'+(isSelected?' sel':''), onClick:onSelect},
   h('span',{className:'c'}, h('span',{className:'t'},article.title), h('span',null,'작성자'), h('span',{className:'s'}, h('span',null,'♡ '+article.likeCount+'  '), h('span',null,'💬 1 '))),
   article.articleId===1 && h('span',{className:'img'}));
-const Item = ({article, sel, onSelect}) => h('li',{className:'creator-enter-list-item'}, h(Row,{article,isSelected:sel,onSelect}), h('div',null));
+const Item = ({article, sel, onSelect}) => h('li',{className:'creator-enter-list-item'+(sel?'':' other')}, h(Row,{article,isSelected:sel,onSelect}), h('div',null));
 const List = ({articles, selectedArticleId, onSelectArticle}) => h('ul',null, articles.map(a => h(Item,{key:a.articleId,article:a,sel:a.articleId===selectedArticleId,onSelect:()=>onSelectArticle(a.articleId)})));
 const Btn = (p) => h('button',{type:'button','aria-pressed':p.pressed,'aria-keyshortcuts':'L',onClick:p.onClick}, h('span',{className:'creator-like-icon-press'},'♥'), h('span',null,p.n));
 const Bar = (p) => h('div',null, h(Btn,{pressed:p.isLiked,n:p.likeCount,onClick:p.onLike}), h('button',{'aria-pressed':false},'PICK'));
@@ -55,8 +55,8 @@ async def main():
             await pg.add_script_tag(path=str(NM / f))
         await pg.add_script_tag(content=APP)
         await pg.wait_for_timeout(400)
-        marks = lambda: pg.evaluate("""Object.fromEntries([...document.querySelectorAll('li.ncl-creator-row')].map(l => [l.dataset.nclArticle,
-            (l.classList.contains('ncl-liked-row')?'bg ':'') + ((l.querySelector('.ncl-row-heart')||{}).textContent||'')]))""")
+        marks = lambda: pg.evaluate("""Object.fromEntries([...document.querySelectorAll('li[data-ncl-article]')].filter(l => l.dataset.nclKind || l.querySelector('.ncl-row-heart')).map(l => [l.dataset.nclArticle,
+            (getComputedStyle(l).backgroundColor !== 'rgba(0, 0, 0, 0)'?'bg ':'') + ((l.querySelector('.ncl-row-heart')||{}).textContent||'')]))""")
         recs = lambda: pg.evaluate("Object.values(chrome.storage.local._d.likedArticles).map(r => [r.c, r.n, r.a].join('/')).sort()")
 
         async def put(js):
@@ -84,6 +84,9 @@ async def main():
         await select(1)
         await like()
         check("전부터 좋아요한 글을 취소하면 표시 사라짐", await marks() == {"2": A} and await recs() == ["77/mycreator/2"], [await marks(), await recs()])
+        for n in (3, 1, 2, 3, 1):
+            await select(n)
+        check("글을 골라도 표시가 지워지지 않음", await marks() == {"2": A}, await marks())
         await pg.evaluate("window.__staleList = true")
         await like()
         check("목록 정보가 안 바뀌어도 누른 상태로 표시", await marks() == {"1": A, "2": A}, await marks())

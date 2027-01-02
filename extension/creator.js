@@ -79,7 +79,12 @@
     });
   }
   new MutationObserver(schedule).observe(document, {
-    childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-pressed"]
+    childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-pressed", "class"]
   });
+  // 좋아요를 누르는 순간의 글 번호가 정확하도록, content.js가 읽기 직전에 다시 맞춤
+  // (좋아요 수가 같은 글로 옮기면 좋아요 막대의 모양이 그대로라 변화를 놓칠 수 있음)
+  ["click", "keydown"].forEach((type) => window.addEventListener(type, () => {
+    try { sync(); } catch (e) { /* 무시 */ }
+  }, true));
   schedule();
 })();

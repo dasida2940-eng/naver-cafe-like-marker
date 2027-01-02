@@ -26,7 +26,7 @@ function captureStructure() {
     }
     return out.join(" < ");
   };
-  const out = [`[주소] ${location.origin}${location.pathname}`, `[안쪽 화면] ${window !== window.top}`, `[확장 표시] ${document.querySelectorAll(".ncl-liked-row, .ncl-heart-dot").length}개`];
+  const out = [`[주소] ${location.origin}${location.pathname}`, `[안쪽 화면] ${window !== window.top}`, `[확장 표시] ${document.querySelectorAll(".ncl-liked-row, .ncl-heart-dot, [data-ncl-kind]").length}개`];
   const seen = new Set();
   const add = (title, els, limit, max) => {
     let n = 0;
@@ -116,7 +116,7 @@ function captureIds() {
   });
   add("글 번호를 가진 요소", near);
   near.slice(0, 2).forEach((el) => out.push(`  ${el.tagName.toLowerCase()}.${String(el.getAttribute("class") || "").slice(0, 150)}`));
-  const attrs = [...document.querySelectorAll("li[data-ncl-article]")].slice(0, 10).map((l) => `${l.dataset.nclArticle}:${l.dataset.nclLiked}${l.classList.contains("ncl-creator-row") ? ":표시됨" : ""}`);
+  const attrs = [...document.querySelectorAll("li[data-ncl-article]")].slice(0, 10).map((l) => `${l.dataset.nclArticle}:${l.dataset.nclLiked}${l.dataset.nclKind || l.querySelector(".ncl-row-heart") ? ":표시됨" + getComputedStyle(l).backgroundColor.replace(/ /g, "") + (l.querySelector(".ncl-row-heart") ? "♥" : "") : ":표시없음"}`);
   const like = document.querySelector("button[data-ncl-target]");
   out.push(`\n[확장이 읽은 값] 줄 ${attrs.join(" ") || "없음"} / 좋아요 버튼 ${like ? like.dataset.nclTarget + " " + like.getAttribute("aria-pressed") : "없음"} / 카페 이름 ${document.documentElement.dataset.nclCafe || "없음"}`);
   const calls = performance.getEntriesByType("resource").map((e) => { try { return new URL(e.name); } catch (x) { return null; } })
