@@ -9,7 +9,7 @@ NM = pathlib.Path(sys.argv[sys.argv.index("--react") + 1])
 STUB = (ROOT / "harness.py").read_text().split('STUB = """')[1].split('"""')[0]
 CSS = """body{margin:0;font:14px sans-serif}ul{list-style:none;margin:0;padding:0;width:420px}li{position:relative}
 li>button{position:relative;display:flex;width:100%;min-height:110px;gap:16px;padding:16px 24px;text-align:left;border:0;background:none;border-bottom:1px solid #eee}
-.sel{background:rgba(47,116,240,.06)}.c{display:flex;flex-direction:column;flex:1;min-width:0}.s{display:flex;align-items:center;padding-top:8px}.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.img{width:78px;height:78px;background:#ccc}"""
+.sel{background:rgba(47,116,240,.06)}li>button:not(.sel):hover{background-color:#f4f4f6}.c{display:flex;flex-direction:column;flex:1;min-width:0}.s{display:flex;align-items:center;padding-top:8px}.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.img{width:78px;height:78px;background:#ccc}"""
 APP = """
 const h = React.createElement, S = React.useState;
 const Row = ({article, isSelected, onSelect}) => h('button', {type:'button', className:'creator-row-bg'+(isSelected?' sel':''), onClick:onSelect},
@@ -56,7 +56,7 @@ async def main():
         await pg.add_script_tag(content=APP)
         await pg.wait_for_timeout(400)
         marks = lambda: pg.evaluate("""Object.fromEntries([...document.querySelectorAll('li[data-ncl-article]')].filter(l => l.dataset.nclKind || l.querySelector('.ncl-row-heart')).map(l => [l.dataset.nclArticle,
-            (getComputedStyle(l).backgroundColor !== 'rgba(0, 0, 0, 0)'?'bg ':'') + ((l.querySelector('.ncl-row-heart')||{}).textContent||'')]))""")
+            (getComputedStyle(l.querySelector('button')).backgroundImage !== 'none'?'bg ':'') + ((l.querySelector('.ncl-row-heart')||{}).textContent||'')]))""")
         recs = lambda: pg.evaluate("Object.values(chrome.storage.local._d.likedArticles).map(r => [r.c, r.n, r.a].join('/')).sort()")
 
         async def put(js):
@@ -95,6 +95,10 @@ async def main():
         check("글을 여러 번 바꿔도 번호가 맞음", await pg.evaluate("document.querySelector('button[data-ncl-target]').dataset.nclTarget") == "2", "target")
         await put("{likedComments: {'77|mycreator|2': {c:'77',n:'mycreator',a:'2',t:1,ids:['9']}, '77|mycreator|3': {c:'77',n:'mycreator',a:'3',t:1,ids:['8']}}}")
         check("댓글 좋아요 기록과 함께 표시", await marks() == {"1": A, "2": B, "3": C}, await marks())
+        await pg.hover("li[data-ncl-article='3'] > button")
+        edge = await pg.evaluate("[...document.querySelectorAll('li[data-ncl-article]')].map(l => getComputedStyle(l.querySelector('button')).boxShadow)")
+        check("파란 줄은 둘 다 누른 글의 오른쪽에만", edge[0] == "none" and "-4px 0px" in edge[1] and edge[2] == "none", edge)
+        check("마우스를 올려도 배경 유지", (await marks())["3"] == C, await marks())
         over = await pg.evaluate("[...document.querySelectorAll('.ncl-row-heart')].filter(h => { const r=h.getBoundingClientRect(), c=h.closest('.c').getBoundingClientRect(); return r.right>c.right+1 || r.bottom>c.bottom+1; }).length")
         check("하트가 글자 칸을 벗어나지 않음", over == 0, over)
         if "--shots" in sys.argv:

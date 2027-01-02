@@ -128,6 +128,14 @@ tr.ncl-liked-row.ncl-kind-both > td:first-child {
 
 /* 크리에이터 모드 글 목록: 줄 배경(속성으로 칠함)과 좋아요·댓글 수 줄 끝의 하트 */
 .ncl-row-heart { flex: none; }
-li[data-ncl-kind] { background-color: rgba(255, 77, 109, 0.1) !important; }
-li[data-ncl-kind="comment"] { background-color: rgba(47, 116, 240, 0.1) !important; }
-li[data-ncl-kind="both"] { box-shadow: inset 3px 0 0 #2f74f0 !important; }
+/* 줄 안의 버튼에 겹쳐 칠함: 마우스를 올리거나 글을 골라 네이버 배경색이 바뀌어도 가려지지 않음 */
+li[data-ncl-kind] > button {
+  background-image: linear-gradient(rgba(255, 77, 109, 0.1), rgba(255, 77, 109, 0.1)) !important;
+}
+li[data-ncl-kind="comment"] > button {
+  background-image: linear-gradient(rgba(47, 116, 240, 0.1), rgba(47, 116, 240, 0.1)) !important;
+}
+/* 게시글+댓글 둘 다: 크리에이터 모드는 파란 줄을 오른쪽에 (일반 목록은 왼쪽) */
+li[data-ncl-kind="both"] > button {
+  box-shadow: inset -4px 0 0 #2f74f0 !important;
+}
