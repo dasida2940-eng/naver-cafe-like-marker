@@ -16,6 +16,11 @@
   const ENABLED_KEY = "enabled";       // false면 확장 전체가 꺼짐 (표시·기록·가져오기·이동 모두 안 함)
   const KEEP_KEY = "keepScroll";       // false면 새로고침해도 보던 위치로 돌아가지 않음
 
+  // 확장이 업데이트·새로고침되면 열려 있던 탭에는 연결이 끊긴 예전 스크립트가 남음.
+  // 저장을 못 하면서 예전 표시만 계속 그리면 헷갈리므로, 끊긴 것을 알면 아무것도 하지 않음
+  const hadRuntime = !!(chrome.runtime && chrome.runtime.id);
+  const disconnected = () => hadRuntime && !(chrome.runtime && chrome.runtime.id);
+
   let liked = {};
   let likedComments = {};
   let showArticle = true;
@@ -393,7 +398,7 @@
   document.addEventListener(
     "click",
     (e) => {
-      if (!enabled) return; // 꺼져 있으면 기록하지 않음
+      if (!enabled || disconnected()) return; // 꺼져 있으면 기록하지 않음
       const btn = e.target.closest && e.target.closest(LIKE_BTN_SELECTOR);
       if (DIAG_BUILD && !creatorCafe()) diagLikeClick(e.target, btn);
       if (!btn || !isLikeToggle(btn)) return;
@@ -429,7 +434,7 @@
   function watchCreatorLike(btn) {
     const c = creatorCafe();
     const a = btn && btn.getAttribute("data-ncl-target");
-    if (!enabled || !c || !a) return;
+    if (!enabled || !c || !a || disconnected()) return;
     const before = readLikeState(btn);
     let tries = 0;
     const check = () => {
@@ -568,7 +573,7 @@
   }
 
   function markList() {
-    if (!document.body || document.designMode === "on") return;
+    if (disconnected() || !document.body || document.designMode === "on") return;
     const navLinks = new Map(); // 이전글·다음글 버튼 → 종류
     const ctx = pageCafe();
     const current = currentArticle();

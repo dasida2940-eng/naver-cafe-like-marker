@@ -21,9 +21,16 @@ async function connectTab(tab) {
 
 if (typeof document === "undefined") {
   // 백그라운드: 설치·업데이트·새로고침 직후
-  chrome.runtime.onInstalled.addListener(async () => {
-    for (const tab of await chrome.tabs.query({ url: "https://cafe.naver.com/*" })) await connectTab(tab).catch(() => {});
-  });
+  const connectAll = async () => {
+    for (const tab of await chrome.tabs.query({ url: "https://cafe.naver.com/*" })) {
+      await connectTab(tab).catch((e) => chrome.storage.local.set({ testConnectError: String(e && e.message) }));
+    }
+  };
+  let once = null;
+  const start = () => (once = once || connectAll());
+  chrome.runtime.onInstalled.addListener(start);
+  chrome.runtime.onStartup.addListener(start);
+  start(); // ↻ 직후 백그라운드가 다시 뜰 때
 } else {
   // 팝업을 열었을 때도 확인 (꺼져 있다가 켜진 경우)
   window.nclConnect = chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => connectTab(tab)).catch((e) => "연결 오류: " + e.message).then((state) => {
