@@ -43,6 +43,33 @@ function countText(r) {
   return `저장된 좋아요: 게시글 ${Object.keys(r.likedArticles || {}).length}개 · 댓글 ${comments}개`;
 }
 
+// ---------- 크리에이터 모드 댓글 (다른 주소라 켤 때만 권한을 물어봄, 등록은 background.js) ----------
+const COMMENT_ORIGIN = { origins: ["https://m.cafe.naver.com/*"] };
+const creatorBox = document.getElementById("creatorComments");
+function creatorMsg(text) {
+  const el = document.getElementById("creatorCommentsMsg");
+  el.textContent = text;
+  el.hidden = !text;
+}
+if (chrome.permissions) {
+  chrome.permissions.contains(COMMENT_ORIGIN, (on) => { creatorBox.checked = on; });
+  creatorBox.addEventListener("change", () => {
+    if (creatorBox.checked) {
+      chrome.permissions.request(COMMENT_ORIGIN, (ok) => {
+        void chrome.runtime.lastError;
+        creatorBox.checked = !!ok;
+        creatorMsg(ok ? "켰어요. 크리에이터 모드 탭을 새로고침해 주세요." : "권한을 허용해야 켤 수 있어요.");
+      });
+    } else {
+      chrome.permissions.remove(COMMENT_ORIGIN, (ok) => {
+        void chrome.runtime.lastError;
+        creatorBox.checked = !ok;
+        creatorMsg(ok ? "껐어요. 저장된 기록은 그대로 있어요." : "");
+      });
+    }
+  });
+}
+
 chrome.storage.local.get(["displayMode", "heartStyle", "likedArticles", "likedComments", "enabled", "keepScroll", "showArticleLikes", "showCommentLikes"], (r) => {
   showBoxes.forEach(([id, key]) => { document.getElementById(id).checked = r[key] !== false; });
   updateShow();
