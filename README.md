@@ -80,6 +80,7 @@ Python Playwright가 필요합니다.
 python3 tests/harness.py extension     # tests/pages/*.html 화면 구조 × 환경 × 설정 조합 (겹침·잘림·칸 밀림·사진 크기 등)
 python3 tests/scenarios.py extension   # 좋아요/취소, 설정 변경, 페이지 이동, 성능
 python3 tests/comment_like.py extension # 게시글·댓글 좋아요 구분, 각각 표시 켜기/끄기
+python3 tests/comment_embed.py extension # 크리에이터 모드 댓글 칸의 좋아요·취소
 python3 tests/creator_mode.py extension --react <node_modules> # 크리에이터 모드 (react@18, react-dom@18 필요)
 python3 tests/liked_import.py extension # 좋아요한 글 목록에서 가져오기 (한 화면형·새로고침형·색으로만 선택 표시)
 python3 tests/jump_onoff.py extension   # 최근 좋아요한 글로 이동, 켜기/끄기

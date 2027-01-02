@@ -265,7 +265,13 @@
     if (!old.length && !value) return;
     const set = new Set(old.flatMap((r) => r.ids || []));
     if (value) set.add(commentId);
-    else set.delete(commentId);
+    else {
+      const known = set.delete(commentId);
+      // 화면에 좋아요한 댓글이 하나도 안 남았으면, 번호가 안 맞아 남은 기록도 정리함
+      // (h로 시작하는 값은 댓글 번호를 못 찾아 내용으로 만든 것이라 어긋날 수 있음)
+      const anyOn = [...document.querySelectorAll(LIKE_BTN_SELECTOR)].some((b) => isLikeToggle(b) && readLikeState(b) && likedCommentId(b));
+      if (!anyOn) [...set].forEach((id) => { if (!known || /^h/.test(id)) set.delete(id); });
+    }
     Object.keys(likedComments).forEach((k) => {
       if (same(likedComments[k], ids)) delete likedComments[k];
     });
@@ -349,7 +355,9 @@
     const copy = item.cloneNode(true);
     copy.querySelectorAll(LIKE_BTN_SELECTOR).forEach((el) => el.remove());
     let h = 0;
-    for (const ch of copy.textContent.replace(/\s+/g, " ").trim()) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    // 시간("방금" → "1분 전")과 좋아요 수는 계속 바뀌므로 빼고 계산해야 취소할 때도 같은 댓글로 알아봄
+    const stable = copy.textContent.replace(/방금|어제|오늘|좋아요|(초|분|시간|일|주|개월|년)\s*전|[\d\s.,:]/g, "");
+    for (const ch of stable) h = (h * 31 + ch.codePointAt(0)) >>> 0;
     return "h" + h.toString(36);
   }
 
@@ -394,8 +402,11 @@
       const commentId = likedCommentId(btn); // 댓글 좋아요면 게시글 기록은 건드리지 않음
       const before = readLikeState(btn);
       let tries = 0;
+      // 댓글이 새로 그려져 버튼이 바뀌었으면 같은 댓글의 새 버튼을 봄
+      const live = () => (btn.isConnected || !commentId ? btn
+        : [...document.querySelectorAll(LIKE_BTN_SELECTOR)].find((b) => isLikeToggle(b) && likedCommentId(b) === commentId) || btn);
       const check = () => {
-        const now = readLikeState(btn);
+        const now = readLikeState(live());
         if (now !== before || ++tries >= 20) {
           diag(now !== before ? "좋아요: 버튼 바뀜 → 저장" : "좋아요: 3초 동안 버튼 모양이 안 바뀜 ★", { 글: ids, 댓글: commentId, 전: before, 후: now, 버튼: btnInfo(btn) });
           // 바뀌었거나 3초가 지나면 그때 상태로 저장

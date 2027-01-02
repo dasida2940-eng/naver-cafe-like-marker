@@ -5,7 +5,7 @@ usage: python3 tools/build_test_zip.py [출력 zip 경로]
 import json, pathlib, shutil, sys, tempfile, zipfile
 from build_store_zip import ROOT, SRC, build
 
-BUILD = 7  # 테스트용을 새로 보낼 때마다 1씩 올림
+BUILD = 8  # 테스트용을 새로 보낼 때마다 1씩 올림
 version = json.loads((SRC / "manifest.json").read_text(encoding="utf-8"))["version"]
 name = f"naver-cafe-like-marker-test-v{version}"
 out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / f"{name}.zip"
