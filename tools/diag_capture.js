@@ -139,6 +139,8 @@ function captureIds() {
   btn.addEventListener("click", async () => {
     const msg = document.getElementById("dmsg");
     try {
+      const connected = await window.nclConnect;
+      const access = await chrome.permissions.contains({ origins: ["https://cafe.naver.com/*"] });
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       let res;
       try {
@@ -160,7 +162,7 @@ function captureIds() {
         .sort((x, y) => y.t - x.t).slice(0, 15).map((r) => `${r.c}/${r.n}/${r.a}${r.ids ? "(" + r.ids.length + ")" : ""}`).join(" ") || "없음";
       const log = await new Promise((ok) => chrome.tabs.sendMessage(tab.id, { type: "ncl-diag", action: "get" }, (r) => { void chrome.runtime.lastError; ok(r); }));
       const state = `[테스트 버전] ${chrome.runtime.getManifest().version} 켜짐=${st.enabled !== false} 방식=${st.displayMode || "bg"} 게시글=${st.showArticleLikes !== false} 댓글=${st.showCommentLikes !== false}\n` +
-        `[이 카페 게시글 기록] ${mine(st.likedArticles)}\n[이 카페 댓글 기록] ${mine(st.likedComments)}\n[확장 응답] ${log ? "있음" : "없음"}\n` +
+        `[이 카페 게시글 기록] ${mine(st.likedArticles)}\n[이 카페 댓글 기록] ${mine(st.likedComments)}\n[확장 응답] ${log ? "있음" : "없음"} / 팝업 열 때: ${connected} / 사이트 접근 허용: ${access}\n` +
         ((log && log.lines) || []).filter((l) => /좋아요|크리에이터/.test(l)).slice(-12).map((l) => l.replace(/"글자":"[^"]*"/g, '"글자":""').slice(0, 900)).join("\n");
       const text = [{ result: state }, ...res, ...ids].map((r) => r.result).filter(Boolean).join("\n\n==========\n\n");
       await navigator.clipboard.writeText(text);
