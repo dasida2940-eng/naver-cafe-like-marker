@@ -424,14 +424,15 @@
     const check = () => {
       // 기다리는 사이 다른 글로 넘어갔으면 그 글의 상태를 잘못 저장하지 않도록 그만둠
       const now = document.querySelector("button[data-ncl-target]");
-      if (!now || now.getAttribute("data-ncl-target") !== a || creatorCafe() !== c) return;
-      const state = readLikeState(now);
+      if (creatorCafe() !== c || (now && now.getAttribute("data-ncl-target") !== a)) return;
+      const state = now ? readLikeState(now) : before; // 처리 중에 버튼이 잠깐 사라지면 다시 나올 때까지 기다림
       if (state !== before) {
         diag("크리에이터 모드 좋아요 → 저장", { 글: a, 후: state });
         creatorClicked.set(`${c}|${a}`, state);
         setLiked(fill({ c, n: null, a }), state);
         markList();
       } else if (++tries < 60) setTimeout(check, 50);
+      else diag("크리에이터 모드 좋아요: 3초 동안 안 바뀜 ★", { 글: a, 전: before });
     };
     setTimeout(check, 0);
   }
@@ -454,16 +455,18 @@
       ctxCache = null;
       chrome.storage.local.set({ [MAP_KEY]: cafeMap });
     }
+    const found = []; // 화면에는 좋아요로 나오는데 기록에 없는 글
     document.querySelectorAll("li[data-ncl-article], li.ncl-creator-row").forEach((li) => {
       const a = li.getAttribute("data-ncl-article");
       let kind = null;
       if (enabled && c && a) {
         const ids = fill({ c, n: null, a });
-        // 이 화면은 좋아요 여부를 이미 알고 있으므로 저장된 기록이 없어도 표시함 (기록에 추가하지는 않음)
+        // 이 화면은 좋아요 여부를 이미 알고 있으므로 그대로 따르고, 기록에 없으면 추가함 (그래야 바깥 게시판 목록에도 표시됨)
         const onPage = li.getAttribute("data-ncl-liked");
         const clicked = creatorClicked.get(`${c}|${a}`);
         if (clicked !== undefined && String(clicked) === onPage) creatorClicked.delete(`${c}|${a}`);
         const likedNow = clicked !== undefined ? clicked : onPage !== null ? onPage === "true" : isLiked(ids);
+        if (clicked === undefined && onPage === "true" && !isLiked(ids)) found.push(ids);
         const article = showArticle && likedNow;
         const comment = showComment && hasLikedComment(ids);
         kind = article && comment ? "both" : article ? "article" : comment ? "comment" : null;
@@ -486,6 +489,16 @@
       fillHeart(h, kind);
       (text.lastElementChild || text).appendChild(h);
     });
+    if (found.length) {
+      const t = Date.now();
+      found.forEach((ids, i) => {
+        const rec = { c: ids.c, n: ids.n, a: ids.a, t: t - i };
+        liked[recKey(rec)] = rec;
+      });
+      rebuildIndex();
+      chrome.storage.local.set({ [STORAGE_KEY]: liked });
+      diag("크리에이터 모드: 이미 좋아요한 글을 기록에 추가", { 글: found.map((x) => x.a) });
+    }
   }
 
   // ---------- 2) 게시판 목록: 표시 ----------

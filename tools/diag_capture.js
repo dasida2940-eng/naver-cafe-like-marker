@@ -104,6 +104,21 @@ function captureIds() {
     c.querySelectorAll("*").forEach((x) => [...x.attributes].forEach((a) => /^(class|type|aria-pressed|role)$/.test(a.name) || x.removeAttribute(a.name)));
     out.push(`  댓글 모양: ${c.outerHTML.slice(0, 2500)}`);
   });
+  // 바깥 화면(일반 목록·글 화면)이 새 구조일 때: 글 번호를 가진 요소가 무엇인지
+  const near = [...document.querySelectorAll("li, tr, article, a, button, div")].slice(0, 4000).filter((el) => {
+    if (!shown(el) || el.closest("li.creator-enter-list-item")) return false;
+    const name = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+    for (let f = name && el[name], i = 0; f && i < 3; f = f.return, i++) {
+      const p = f.memoizedProps;
+      if (p && typeof p === "object" && ((p.article && p.article.articleId) || p.articleId)) return true;
+    }
+    return false;
+  });
+  add("글 번호를 가진 요소", near);
+  near.slice(0, 2).forEach((el) => out.push(`  ${el.tagName.toLowerCase()}.${String(el.getAttribute("class") || "").slice(0, 150)}`));
+  const attrs = [...document.querySelectorAll("li[data-ncl-article]")].slice(0, 10).map((l) => `${l.dataset.nclArticle}:${l.dataset.nclLiked}${l.classList.contains("ncl-creator-row") ? ":표시됨" : ""}`);
+  const like = document.querySelector("button[data-ncl-target]");
+  out.push(`\n[확장이 읽은 값] 줄 ${attrs.join(" ") || "없음"} / 좋아요 버튼 ${like ? like.dataset.nclTarget + " " + like.getAttribute("aria-pressed") : "없음"} / 카페 이름 ${document.documentElement.dataset.nclCafe || "없음"}`);
   const calls = performance.getEntriesByType("resource").map((e) => { try { return new URL(e.name); } catch (x) { return null; } })
     .filter((u) => u && /naver\.com$/.test(u.hostname) && /article|comment|like|creator/i.test(u.pathname) && !/\.(js|css|png|jpe?g|svg|woff2?)$/i.test(u.pathname))
     .map((u) => `${u.hostname}${u.pathname}?${[...u.searchParams.keys()].join(",")}`);
@@ -137,7 +152,17 @@ function captureIds() {
       } catch (e) {
         ids = [{ result: `[번호 찾기] 실패: ${e.message}` }];
       }
-      const text = [...res, ...ids].map((r) => r.result).filter(Boolean).join("\n\n==========\n\n");
+      const path = new URL(tab.url).pathname;
+      const cafe = (path.match(/\/cafes\/(\d+)/) || [])[1];
+      const name = (path.match(/^\/([a-z0-9_-]+)/i) || [])[1];
+      const st = await chrome.storage.local.get(null);
+      const mine = (o) => Object.values(o || {}).filter((r) => (cafe && r.c === cafe) || r.n === name || (st.cafeMap || {})[r.c] === name)
+        .sort((x, y) => y.t - x.t).slice(0, 15).map((r) => `${r.c}/${r.n}/${r.a}${r.ids ? "(" + r.ids.length + ")" : ""}`).join(" ") || "없음";
+      const log = await new Promise((ok) => chrome.tabs.sendMessage(tab.id, { type: "ncl-diag", action: "get" }, (r) => { void chrome.runtime.lastError; ok(r); }));
+      const state = `[테스트 버전] ${chrome.runtime.getManifest().version} 켜짐=${st.enabled !== false} 방식=${st.displayMode || "bg"} 게시글=${st.showArticleLikes !== false} 댓글=${st.showCommentLikes !== false}\n` +
+        `[이 카페 게시글 기록] ${mine(st.likedArticles)}\n[이 카페 댓글 기록] ${mine(st.likedComments)}\n[확장 응답] ${log ? "있음" : "없음"}\n` +
+        ((log && log.lines) || []).filter((l) => /좋아요|크리에이터/.test(l)).slice(-12).map((l) => l.replace(/"글자":"[^"]*"/g, '"글자":""').slice(0, 900)).join("\n");
+      const text = [{ result: state }, ...res, ...ids].map((r) => r.result).filter(Boolean).join("\n\n==========\n\n");
       await navigator.clipboard.writeText(text);
       msg.textContent = `화면 구조를 복사했어요 (${text.length}자). 대화창에 붙여 넣어 주세요.`;
     } catch (e) {
